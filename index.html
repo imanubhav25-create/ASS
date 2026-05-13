@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NEET PG Study Dashboard</title>
+    <style>
+        :root {
+            --glass-bg: rgba(255, 255, 255, 0.15);
+            --glass-border: rgba(255, 255, 255, 0.2);
+            --text-color: #ffffff;
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            height: 100%;
+            font-family: 'Segoe UI', Roboto, sans-serif;
+            color: var(--text-color);
+            overflow: hidden;
+            background: #000; /* Fallback */
+        }
+
+        /* Video Background / Camera Output Placeholder */
+        #camera-bg {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            z-index: -2;
+            background: linear-gradient(to bottom, #4a4a4a, #2b2b2b);
+        }
+
+        /* Rain Overlay Effect */
+        #canvas-rain {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+            pointer-events: none;
+        }
+
+        .glass-panel {
+            background: var(--glass-bg);
+            backdrop-filter: blur(15px);
+            -webkit-backdrop-filter: blur(15px);
+            border: 1px solid var(--glass-border);
+            border-radius: 20px;
+            padding: 20px;
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
+            position: absolute;
+        }
+
+        /* Top Left: Clock */
+        #clock-panel {
+            top: 30px;
+            left: 30px;
+            min-width: 200px;
+        }
+        #live-label { color: #ff5f5f; font-size: 0.7rem; font-weight: bold; text-transform: uppercase; }
+        #time { font-size: 3rem; font-weight: bold; margin: 5px 0; }
+        #date { font-size: 1rem; opacity: 0.8; }
+
+        /* Top Right: Countdown */
+        #countdown-panel {
+            top: 30px;
+            right: 30px;
+            text-align: center;
+            min-width: 150px;
+        }
+        #days-left { font-size: 4rem; font-weight: bold; display: block; }
+        .sub-text { font-size: 0.8rem; opacity: 0.7; }
+
+        /* Bottom Left: Targets */
+        #targets-panel {
+            bottom: 30px;
+            left: 30px;
+            width: 220px;
+        }
+        .target-item { margin: 10px 0; font-size: 1.1rem; padding-left: 10px; border-left: 3px solid transparent; }
+        .target-complete { text-decoration: line-through; opacity: 0.5; }
+        .target-working { border-left-color: #ffd700; background: rgba(255, 215, 0, 0.2); font-weight: bold; }
+
+        /* Bottom Right: Active Session */
+        #session-panel {
+            bottom: 30px;
+            right: 30px;
+            width: 300px;
+        }
+        #session-timer { font-size: 2.5rem; font-weight: 700; text-align: center; margin: 10px 0; }
+        .session-list { font-size: 0.9rem; list-style: none; padding: 0; }
+        .session-list li { display: flex; justify-content: space-between; padding: 5px 0; opacity: 0.6; }
+        .session-list li.active-row { opacity: 1; font-weight: bold; color: #a29bfe; }
+
+        /* Break Screen Overlay */
+        #break-screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.85);
+            z-index: 100;
+            display: none; /* Hidden by default */
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+        }
+        #break-img { width: 50%; max-width: 600px; border-radius: 15px; margin-bottom: 20px; box-shadow: 0 0 50px rgba(255,255,255,0.1); }
+        #motivation-msg { font-size: 2rem; font-style: italic; max-width: 80%; }
+        #next-session-countdown { margin-top: 20px; font-size: 1.2rem; color: #ffd700; }
+
+    </style>
+</head>
+<body>
+
+    <video id="camera-bg" autoplay muted playsinline></video>
+    <canvas id="canvas-rain"></canvas>
+    <audio id="rain-audio" loop src="mixkit-light-rain-loop-2393.wav"></audio>
+
+    <div id="clock-panel" class="glass-panel">
+        <div id="live-label">● LIVE FOCUS</div>
+        <div id="time">00:00:00</div>
+        <div id="date">Wednesday, 13 May 2026</div>
+    </div>
+
+    <div id="countdown-panel" class="glass-panel">
+        <div class="sub-text">NEET PG 2026</div>
+        <div id="days-left">000</div>
+        <div class="sub-text">days left • 30 Aug 2026</div>
+    </div>
+
+    <div id="targets-panel" class="glass-panel">
+        <div class="sub-text" style="margin-bottom: 10px;">Targets</div>
+        <div id="target-list">
+            </div>
+    </div>
+
+    <div id="session-panel" class="glass-panel">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+            <div class="sub-text">Active Session</div>
+            <div id="session-count" class="sub-text" style="background: rgba(255,255,255,0.2); padding: 2px 8px; border-radius: 10px;">0/0</div>
+        </div>
+        <div id="session-timer">00:00:00</div>
+        <div class="session-list" id="session-rows">
+            </div>
+    </div>
+
+    <div id="break-screen">
+        <img id="break-img" src="" alt="Motivation">
+        <div id="motivation-msg">"Believe in yourself."</div>
+        <div id="next-session-countdown">Next session starts in: 00:00</div>
+    </div>
+
+    <script>
+        // CONFIGURATION
+        const SHEET_CSV_URL = 'YOUR_PUBLISHED_CSV_LINK_HERE'; // Replace with your Published CSV Link
+        const NEET_EXAM_DATE = new Date("August 30, 2026 00:00:00").getTime();
+        
+        const IMAGES = [
+            "https://drive.google.com/uc?export=view&id=1Wwn3CigkQlrxcCozt2-99gT3HtqpbQ8p",
+            "https://drive.google.com/uc?export=view&id=1jsNtnjzG5rLtwKcDQ72STE2EF0gBhb_B",
+            // ... Add all your IDs converted to direct links like above
+        ];
+
+        const MESSAGES = [
+            "Push yourself, because no one else is going to do it for you.",
+            "Success is not final, failure is not fatal.",
+            "Great things never come from comfort zones.",
+            "The stethoscope is waiting for you.",
+            "Focus on the goal, not the obstacles.",
+            "Study now, be a Doctor later.",
+            "Your hard work will pay off.",
+            "Discipline is doing what needs to be done even if you don't want to.",
+            "Don't stop until you're proud.",
+            "One day you will be someone's hero.",
+            "Small steps every day lead to big results.",
+            "Excellence is a habit, not an act."
+        ];
+
+        // --- CLOCK & COUNTDOWN ---
+        function updateClock() {
+            const now = new Date();
+            document.getElementById('time').innerText = now.toLocaleTimeString('en-US', { hour12: true, hour: '2-digit', minute: '2-digit', second: '2-digit' }).toUpperCase();
+            document.getElementById('date').innerText = now.toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+
+            const diff = NEET_EXAM_DATE - now.getTime();
+            const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+            document.getElementById('days-left').innerText = days;
+        }
+        setInterval(updateClock, 1000);
+
+        // --- RAIN EFFECT ---
+        const canvas = document.getElementById('canvas-rain');
+        const ctx = canvas.getContext('2d');
+        let particles = [];
+        function initRain() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            for(let i=0; i<100; i++) {
+                particles.push({x: Math.random()*canvas.width, y: Math.random()*canvas.height, l: Math.random()*20, v: Math.random()*10+5});
+            }
+        }
+        function drawRain() {
+            ctx.clearRect(0,0,canvas.width, canvas.height);
+            ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+            ctx.lineWidth = 1;
+            particles.forEach(p => {
+                ctx.beginPath();
+                ctx.moveTo(p.x, p.y);
+                ctx.lineTo(p.x, p.y + p.l);
+                ctx.stroke();
+                p.y += p.v;
+                if(p.y > canvas.height) p.y = -p.l;
+            });
+            requestAnimationFrame(drawRain);
+        }
+        initRain(); drawRain();
+
+        // --- CAMERA ACCESS ---
+        if (navigator.mediaDevices.getUserMedia) {
+            navigator.mediaDevices.getUserMedia({ video: true })
+            .then(s => { document.getElementById('camera-bg').srcObject = s; })
+            .catch(e => console.log("Camera access denied."));
+        }
+
+        // --- DATA FETCHING & LOGIC ---
+        async function fetchSheetData() {
+            try {
+                const response = await fetch(SHEET_CSV_URL);
+                const data = await response.text();
+                const rows = data.split('\n').map(row => row.split(','));
+                processData(rows);
+            } catch (e) { console.error("Error fetching sheet data"); }
+        }
+
+        function processData(rows) {
+            // Logic for Targets (Assuming Col A: Name, Col B: Status)
+            const targetList = document.getElementById('target-list');
+            targetList.innerHTML = "";
+            rows.slice(1).forEach(row => {
+                if(row[0]) {
+                    const div = document.createElement('div');
+                    div.className = 'target-item';
+                    if(row[1]?.trim().toLowerCase() === 'complete') div.classList.add('target-complete');
+                    if(row[1]?.trim().toLowerCase() === 'working') div.classList.add('target-working');
+                    div.innerText = row[0];
+                    targetList.appendChild(div);
+                }
+            });
+
+            // Logic for Sessions (Assuming Col C: Session No, Col D: Start, Col E: End)
+            // This is where you calculate if a session is active vs break
+            updateSessionStatus(rows);
+        }
+
+        function updateSessionStatus(rows) {
+            const now = new Date();
+            const currentTime = now.getHours() * 60 + now.getMinutes();
+            let activeFound = false;
+            const audio = document.getElementById('rain-audio');
+
+            // Example simple loop logic for session rows
+            // You would map your spreadsheet columns here
+            
+            if (activeFound) {
+                document.getElementById('break-screen').style.display = 'none';
+                if(audio.paused) audio.play();
+            } else {
+                showBreak();
+                audio.pause();
+            }
+        }
+
+        function showBreak() {
+            const breakScreen = document.getElementById('break-screen');
+            if(breakScreen.style.display !== 'flex') {
+                breakScreen.style.display = 'flex';
+                document.getElementById('break-img').src = IMAGES[Math.floor(Math.random()*IMAGES.length)];
+                document.getElementById('motivation-msg').innerText = `"${MESSAGES[Math.floor(Math.random()*MESSAGES.length)]}"`;
+            }
+        }
+
+        setInterval(fetchSheetData, 30000); // Sync every 30s
+        fetchSheetData();
+    </script>
+</body>
+</html>
